@@ -1,7 +1,6 @@
 import { useState, useContext } from "react";
 
-import * as pdfjsLib from "pdfjs-dist";
-import workerSrc from "pdfjs-dist/build/pdf.worker?url";
+import pdfToText from "react-pdftotext";
 
 import skillsDatabase from "./data/skills";
 
@@ -14,8 +13,6 @@ import ScoreCard from "./components/ScoreCard";
 import ParsedDataCard from "./components/ParsedDataCard";
 import SkillsCard from "./components/SkillsCard";
 import RecommendationsCard from "./components/RecommendationsCard";
-
-pdfjsLib.GlobalWorkerOptions.workerSrc = workerSrc;
 
 function App() {
 
@@ -35,9 +32,14 @@ function App() {
 
     const uploadedFile = e.target.files[0];
 
+    if (!uploadedFile) {
+      return;
+    }
+
     if (
-      uploadedFile &&
-      uploadedFile.type !== "application/pdf"
+      !uploadedFile.name
+        .toLowerCase()
+        .endsWith(".pdf")
     ) {
 
       setError("Please upload only PDF files");
@@ -58,59 +60,27 @@ function App() {
 
   const extractTextFromPDF = async (file) => {
 
-    const fileReader = new FileReader();
+    try {
 
-    return new Promise((resolve, reject) => {
+      const text = await pdfToText(file);
 
-      fileReader.onload = async function () {
+      return text;
 
-        try {
+    } catch (error) {
 
-          const typedArray = new Uint8Array(this.result);
+      console.error(error);
 
-          const pdf = await pdfjsLib.getDocument({
-            data: typedArray,
-          }).promise;
-
-          let fullText = "";
-
-          for (
-            let pageNum = 1;
-            pageNum <= pdf.numPages;
-            pageNum++
-          ) {
-
-            const page = await pdf.getPage(pageNum);
-
-            const textContent =
-              await page.getTextContent();
-
-            const pageText = textContent.items
-              .map((item) => item.str)
-              .join(" ");
-
-            fullText += pageText + " ";
-          }
-
-          resolve(fullText);
-
-        } catch (error) {
-
-          reject(error);
-        }
-      };
-
-      fileReader.onerror = reject;
-
-      fileReader.readAsArrayBuffer(file);
-    });
+      throw error;
+    }
   };
 
   const handleAnalyze = async () => {
 
     if (!file) {
 
-      setError("Please upload a PDF resume first");
+      setError(
+        "Please upload a PDF resume first"
+      );
 
       return;
     }
@@ -123,6 +93,11 @@ function App() {
 
       const resumeText =
         await extractTextFromPDF(file);
+
+      console.log(
+        "Extracted Resume Text:",
+        resumeText
+      );
 
       if (!resumeText.trim()) {
 
@@ -139,7 +114,9 @@ function App() {
         skillsDatabase.filter((skill) =>
           resumeText
             .toLowerCase()
-            .includes(skill.toLowerCase())
+            .includes(
+              skill.toLowerCase()
+            )
         );
 
       const missingSkills =
@@ -148,7 +125,8 @@ function App() {
             !detectedSkills.includes(skill)
         );
 
-      let score = detectedSkills.length * 8;
+      let score =
+        detectedSkills.length * 8;
 
       if (
         detectedSkills.includes("React")
@@ -187,42 +165,54 @@ function App() {
 
       console.error(error);
 
-      setError("Failed to analyze resume");
-
+      setError(
+        "Failed to analyze PDF. Please upload a valid text-based PDF resume."
+      );
     }
 
     setLoading(false);
   };
 
   return (
+
     <div
-  className={`min-h-screen transition-all duration-300 ${
-    theme === "dark" ? "dark bg-gray-900 text-white" : "bg-gray-100 text-black"
-  }`}
->
+      className={`min-h-screen transition-all duration-300 ${
+        theme === "dark"
+          ? "dark bg-gray-900 text-white"
+          : "bg-gray-100 text-black"
+      }`}
+    >
+
       <Navbar />
 
       <UploadSection
         file={file}
         error={error}
-        handleFileChange={handleFileChange}
+        handleFileChange={
+          handleFileChange
+        }
         handleAnalyze={handleAnalyze}
       />
 
       {loading && <Loading />}
 
-      {showResults && resumeData && (
+      {showResults &&
+        resumeData && (
 
         <div className="max-w-6xl mx-auto mt-12 px-4 pb-10">
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
 
             <ScoreCard
-              score={resumeData.score}
+              score={
+                resumeData.score
+              }
             />
 
             <ParsedDataCard
-              name={resumeData.name}
+              name={
+                resumeData.name
+              }
               skillsCount={
                 resumeData.skills.length
               }
@@ -231,7 +221,9 @@ function App() {
           </div>
 
           <SkillsCard
-            skills={resumeData.skills}
+            skills={
+              resumeData.skills
+            }
           />
 
           <RecommendationsCard
